@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Certified nodule follow-up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#100d0c;--lift:#2b2523;--line:#4a403b;--ink:#f5efe8;--dim:#bcb0a5;--blood:#ff5a4a;--detour:#ffc44f;--lost:#a99bff;--calm:#8fd3c1}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Schibsted Grotesk",system-ui,sans-serif;overflow:hidden}
+h1{font-size:22px;line-height:1.1;font-weight:800;margin:0}h2{font-size:20px;line-height:1.15;font-weight:800;margin:0}
+p{margin:8px 0}a{color:var(--ink)}
+button{font:inherit;color:inherit;min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:var(--lift);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.hot{background:var(--blood);color:#2a0503}
+button:focus-visible{outline:2px solid var(--detour);outline-offset:2px}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.pan{position:fixed;background:rgba(24,20,19,.92);border:1px solid var(--line);border-radius:12px;padding:16px;backdrop-filter:blur(8px);overflow:auto}
+#left{left:16px;top:16px;bottom:16px;width:330px}#card{right:16px;top:16px;width:340px;max-height:calc(100% - 32px)}
+#tl{left:362px;right:372px;bottom:16px;padding:12px 16px}
+.lab{font-weight:600;margin-top:16px;color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.d{color:var(--dim);font-size:14px}.r{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin-top:10px;font-size:15px}.kv span{color:var(--dim)}
+.call{font-size:26px;font-weight:800;line-height:1.1;margin-top:10px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:600}
+.bars{margin-top:8px}.bar{display:grid;grid-template-columns:118px 1fr 52px;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bar .t{height:12px;background:var(--lift);border-radius:6px;position:relative}.bar .t i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.bar .t b{position:absolute;top:1px;bottom:1px;border-left:2px solid var(--ink);border-right:2px solid var(--ink);background:linear-gradient(var(--ink),var(--ink)) center/100% 2px no-repeat;opacity:.6}
+#labels{position:fixed;inset:0;pointer-events:none}#labels button{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:2px solid;background:rgba(16,13,12,.55);font-size:13px;font-weight:800;display:grid;place-items:center}#labels button.on{width:38px;height:38px;background:rgba(16,13,12,.8)}
+ul{list-style:none;padding:0;margin:8px 0}li{margin:2px 0}
+.nl button{width:100%;display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;background:none;text-align:left;padding:6px 6px}
+.nl button:hover,.nl button[aria-pressed=true]{background:var(--lift);color:var(--ink)}
+.dot{width:12px;height:12px;border-radius:50%}
+#dates{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#dates .arrow{color:var(--dim)}
+#warn{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--detour);color:#2a1d00;padding:6px 14px;border-radius:8px;font-weight:600;display:none;z-index:5}
+svg text{fill:var(--dim);font:12px "Schibsted Grotesk",sans-serif}
+#empty{position:fixed;inset:0;display:none;place-content:center;text-align:center;padding:24px;gap:10px}
+@media(max-width:1100px){#tl{left:16px;right:16px;bottom:16px}#card{top:auto;bottom:110px;max-height:45vh}#left{bottom:auto;max-height:44vh}}
+@media(max-width:700px){body{overflow:auto;display:flex;flex-direction:column}#card{order:1}#tl{order:2}#left{order:3}#warn{position:sticky;top:8px;transform:none;left:auto;margin:8px auto;order:-1}canvas#gl{position:relative;height:52vh}.pan{position:static;width:auto!important;max-height:none!important;margin:10px}#tl{position:static}}
+</style></head><body>
+<canvas id="gl" aria-label="3D view of the lungs and nodules"></canvas>
+<div id="labels" aria-label="Nodule markers"></div><div id="warn"></div>
+<section class="pan" id="left">
+  <a href="index.html" class="d">&larr; Living body atlas</a>
+  <h1 style="margin-top:10px">Nodule follow-up</h1>
+  <p class="d">Did a lung nodule really change between two CT scans, or is the difference measurement noise? Each call is certified against the noise measured on same-day repeat scans.</p>
+  <div class="lab">Patients</div><div class="r" id="pats"></div>
+  <div class="lab">Nodules</div><ul class="nl" id="nods"></ul>
+  <div class="lab">How sure is this?</div><div id="cal"></div>
+</section>
+<section class="pan" id="card"></section>
+<section class="pan" id="tl"><div id="dates"></div><div class="d" id="tlnote" style="margin-top:6px"></div></section>
+<div id="empty"><h1>Certified follow-up</h1><p class="d" id="emptymsg">Loading&hellip;</p><p><a href="index.html">Back to the atlas</a></p></div>
+<script>
+'use strict';
+// ---------- data ----------
+const COL={grew:[1,.35,.29],shrank:[.66,.61,1],within_noise:[.96,.93,.9],new:[1,.77,.31],gone:[.55,.5,.47]};
+const CSS={grew:'var(--blood)',shrank:'var(--lost)',within_noise:'var(--ink)',new:'var(--detour)',gone:'var(--dim)'};
+const WORD={grew:'Grew',shrank:'Shrank',within_noise:'Within noise',new:'New',gone:'Not seen'};
+let D=null,P=null,T=1,sel=null,meshes=[],lung=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function unb64(s,Type){const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));const r=new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')));return new Type(await r.arrayBuffer())}
+const fmtPct=x=>(x>0?'+':'')+Math.round(x)+'%';
+const callOf=k=>{const s=k.steps.find(s=>s.to===P.scans[T].date)||k.steps.at(-1);if(k.status==='new'&&k.seen[T]!==undefined&&!k.steps.length)return'new';if(k.seen[T]===undefined)return'gone';return s?s.call:'within_noise'};
+
+// ---------- WebGL ----------
+const cv=document.getElementById('gl'),gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:false});
+const VS=`#version 300 es
+in vec3 p;in vec3 n;uniform mat4 M;uniform vec3 C;out vec3 vn;out vec3 vp;void main(){vn=n;vp=p;gl_Position=M*vec4(p-C,1.);}`;
+const FS=`#version 300 es
+precision highp float;in vec3 vn;in vec3 vp;uniform vec3 col;uniform float a;uniform vec3 eye;uniform float rim;out vec4 o;
+void main(){vec3 N=normalize(vn);vec3 V=normalize(eye-vp);if(dot(N,V)<0.)N=-N;vec3 L=normalize(vec3(.4,.8,.6));
+float d=max(dot(N,L),0.)*.65+.35;float r=pow(1.-max(dot(N,V),0.),2.5);vec3 c=col*d+rim*r*vec3(1.,.9,.85);
+float h=pow(max(dot(reflect(-L,N),V),0.),24.)*.35;o=vec4(c+h,min(1.,a+rim*r*.32));}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x}
+let prog,U={};
+function initGL(){prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  for(const k of['M','C','col','a','eye','rim'])U[k]=gl.getUniformLocation(prog,k)}
+function normals(v,f){const n=new Float32Array(v.length);for(let i=0;i<f.length;i+=3){const a=f[i]*3,b=f[i+1]*3,c=f[i+2]*3;
+  const ux=v[b]-v[a],uy=v[b+1]-v[a+1],uz=v[b+2]-v[a+2],wx=v[c]-v[a],wy=v[c+1]-v[a+1],wz=v[c+2]-v[a+2];const x=uy*wz-uz*wy,y=uz*wx-ux*wz,z=ux*wy-uy*wx;
+  for(const q of[a,b,c]){n[q]+=x;n[q+1]+=y;n[q+2]+=z}}return n}
+function upload(v,f,shift){if(shift){v=v.slice();for(let i=0;i<v.length;i+=3){v[i]+=shift[0];v[i+1]+=shift[1];v[i+2]+=shift[2]}}
+  const va=gl.createVertexArray();gl.bindVertexArray(va);const n=normals(v,f);
+  for(const[i,a]of[[0,v],[1,n]]){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,0)}
+  const e=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,e);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,f,gl.STATIC_DRAW);gl.bindVertexArray(null);return{va,n:f.length}}
+// camera: orbit around the lung centre; front view = looking at the patient's face (patient's right on screen left)
+const cam={yaw:0,pitch:.08,dist:520,C:[0,0,0]};
+function mat(){const w=cv.clientWidth,h=cv.clientHeight,asp=w/h,f=1/Math.tan(.38),nr=10,fr=4000;
+  const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  const eye=[sy*cp*cam.dist,cy*cp*cam.dist,sp*cam.dist];const z=eye.map(x=>x/cam.dist);let x=[z[1],-z[0],0];const lx=Math.hypot(...x)||1;x=x.map(q=>q/lx);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  const V=[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]),-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]),-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]),1];
+  const Pm=[f/asp,0,0,0,0,f,0,0,0,0,(fr+nr)/(nr-fr),-1,0,0,2*fr*nr/(nr-fr),0];const M=new Float32Array(16);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=Pm[k*4+j]*V[i*4+k];M[i*4+j]=s}
+  return{M,eye:eye.map((q,i)=>q+cam.C[i])}}
+let dirty=true;function draw(){if(!dirty)return;dirty=false;const dpr=Math.min(devicePixelRatio,2);const W=cv.clientWidth*dpr|0,H=cv.clientHeight*dpr|0;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  gl.viewport(0,0,W,H);gl.clearColor(.063,.051,.047,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!P)return;
+  const{M,eye}=mat();gl.useProgram(prog);gl.uniformMatrix4fv(U.M,false,M);gl.uniform3fv(U.C,cam.C);gl.uniform3fv(U.eye,eye);
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.uniform1f(U.rim,.25);
+  // nodules of the current scan, solid
+  for(const m of meshes.filter(m=>m.t===T)){const k=P.tracks.find(k=>k.seen[T]===m.j);const c=k?callOf(k):'within_noise';const on=sel===null||k?.id===sel;
+    gl.uniform3fv(U.col,COL[c].map(x=>on?x:x*.45));gl.uniform1f(U.a,1);gl.bindVertexArray(m.g.va);gl.drawElements(gl.TRIANGLES,m.g.n,gl.UNSIGNED_INT,0)}
+  // the other scan's nodules as faint ghosts, then the lung shell, both blended without depth writes
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  for(const m of meshes.filter(m=>m.t===T-1||(T===0&&m.t===1))){gl.uniform3fv(U.col,[.85,.8,.75]);gl.uniform1f(U.a,.22);gl.bindVertexArray(m.g.va);gl.drawElements(gl.TRIANGLES,m.g.n,gl.UNSIGNED_INT,0)}
+  if(lung){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.uniform3fv(U.col,[.5,.36,.34]);gl.uniform1f(U.a,.04);gl.uniform1f(U.rim,1.2);gl.bindVertexArray(lung.va);gl.drawElements(gl.TRIANGLES,lung.n,gl.UNSIGNED_INT,0)}
+  gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);labels()}
+function labels(){const el=document.getElementById('labels');if(!P){el.innerHTML='';return}const r=cv.getBoundingClientRect(),{M}=mat();let h='';
+  for(const k of P.tracks){const j=k.seen[T];if(j===undefined)continue;const n=P.scans[T].nodules[j],s=P.scans[T].shift;const p=[n.centroid[0]+s[0]-cam.C[0],n.centroid[1]+s[1]-cam.C[1],n.centroid[2]+s[2]-cam.C[2]];
+    const q=[0,1,2,3].map(i=>M[i]*p[0]+M[4+i]*p[1]+M[8+i]*p[2]+M[12+i]);if(q[3]<=0)continue;const x=r.left+(q[0]/q[3]*.5+.5)*r.width,y=r.top+(.5-q[1]/q[3]*.5)*r.height;
+    const c=callOf(k);h+=`<button class="${sel===k.id?'on':''}" style="left:${x}px;top:${y}px;border-color:${CSS[c]};color:${CSS[c]}" data-k="${k.id}" aria-label="Nodule ${k.id+1}, ${WORD[c]}">${k.id+1}</button>`}
+  el.innerHTML=h;el.querySelectorAll('button').forEach(b=>b.onclick=()=>select(+b.dataset.k))}
+function loop(){draw();requestAnimationFrame(loop)}
+// orbit, zoom and pick
+let drag=null;cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;
+  cam.yaw-=dx*.008;cam.pitch=Math.max(-1.4,Math.min(1.4,cam.pitch+dy*.008));dirty=true});
+cv.addEventListener('pointerup',e=>{if(drag&&drag.m<5)pick(e);drag=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(120,Math.min(1600,cam.dist*Math.exp(e.deltaY*.001)));dirty=true},{passive:false});
+function pick(e){const r=cv.getBoundingClientRect();const{M}=mat();let best=null;
+  for(const k of P.tracks){const j=k.seen[T];if(j===undefined)continue;const n=P.scans[T].nodules[j],s=P.scans[T].shift;const p=[n.centroid[0]+s[0]-cam.C[0],n.centroid[1]+s[1]-cam.C[1],n.centroid[2]+s[2]-cam.C[2],1];
+    const q=[0,1,2,3].map(i=>M[i]*p[0]+M[4+i]*p[1]+M[8+i]*p[2]+M[12+i]);if(q[3]<=0)continue;const x=(q[0]/q[3]*.5+.5)*r.width,y=(.5-q[1]/q[3]*.5)*r.height;
+    const dd=Math.hypot(x-(e.clientX-r.left),y-(e.clientY-r.top));if(dd<28&&(!best||dd<best[0]))best=[dd,k.id]}
+  select(best?best[1]:null)}
+addEventListener('resize',()=>dirty=true);addEventListener('scroll',()=>dirty=true,{passive:true});
+
+// ---------- panels ----------
+function bars(){const L=D.lopo,g=L.false_grew;const rows=[['This tool',g.certified,'var(--calm)'],['Lung-RADS 2022',g.rads2022,'var(--detour)'],['Lung-RADS 2026',g.rads2026,'var(--lost)']];
+  const mx=Math.max(20,...rows.map(r=>r[1].ci[1]));
+  return`<p class="d">On <b style="color:var(--ink)">${L.nodules} nodules</b> from ${L.patients} patients scanned twice the same day, nothing really changed, so every "grew" call is false. How often each rule calls growth there:</p>
+  <div class="bars">${rows.map(([n,v,c])=>`<div class="bar"><span>${n}</span><span class="t"><i style="width:${v.pct/mx*100}%;background:${c}"></i><b style="left:${v.ci[0]/mx*100}%;width:${(v.ci[1]-v.ci[0])/mx*100}%"></b></span><span>${v.pct}%</span></div>`).join('')}</div>
+  <p class="d">Bars: rate per follow-up; brackets: 95% interval. This tool is checked leave-one-patient-out: each patient is scored with a threshold calibrated without them. Lung-RADS growth is &gt;1.5 mm (2022) or &ge;2 mm (2026) in mean diameter.</p>`}
+function calCard(){const c=D.calibration;
+  return`${bars()}<div class="lab">The guarantee</div><p class="d">If a nodule did not change, this tool calls it changed at most ${Math.round(D.alpha*100)}% of the time, on average over nodules and scans like the calibration set. It is not a promise about one patient, and it holds only for same-protocol chest CT.</p>
+  <div class="lab">Noise by size</div><div class="kv">${c.bins.map(b=>`<span>${b.hi_mm3?`${Math.round(b.lo_mm3)}–${Math.round(b.hi_mm3)} mm³`:`${Math.round(b.lo_mm3)} mm³ and up`}</span><b>±${b.q_pct}% <span class="d">(${b.n} nodules)</span></b>`).join('')}</div>
+  <p class="d" style="margin-top:12px">${esc(D.source.model)} on ${esc(D.source.dataset)} (${esc(D.source.licence)}). Research tool, not a diagnosis.</p>`}
+function spark(k){// volume over time with the certified noise band around the first value
+  const pts=Object.keys(k.seen).map(Number).sort((a,b)=>a-b).map(t=>[t,P.scans[t].nodules[k.seen[t]].vol_mm3]);if(pts.length<2)return'';
+  const s=k.steps[0],q=s.q_pct/100,v0=pts[0][1],lo=v0/(1+q),hi=v0*(1+q);const all=pts.map(p=>p[1]).concat([lo,hi]);
+  const mn=Math.min(...all)*.9,mx=Math.max(...all)*1.1,W=300,H=110,X=t=>16+t/(P.scans.length-1)*(W-32),Y=v=>H-18-(Math.log(v)-Math.log(mn))/(Math.log(mx)-Math.log(mn))*(H-30);
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Volume over time with the measurement-noise band">
+   <rect x="0" y="${Y(hi)}" width="${W}" height="${Y(lo)-Y(hi)}" fill="rgba(143,211,193,.13)"/><text x="${W-4}" y="${Y(hi)-4}" text-anchor="end">noise band</text>
+   <polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>
+   ${pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4.5" fill="var(--ink)"/><text x="${X(p[0])}" y="${H-3}" text-anchor="middle">${P.scans[p[0]].date}</text>`).join('')}</svg>`}
+function card(){const el=document.getElementById('card');const k=P.tracks.find(k=>k.id===sel);
+  if(!k){el.innerHTML=`<h2>${esc(P.patient)}</h2><p class="d">${P.scans.length} scans, ${P.tracks.length} nodules tracked. Select a nodule in 3D or in the list.</p>
+    <div class="kv"><span>Grew (certified)</span><b>${P.tracks.filter(k=>callOf(k)==='grew').length}</b><span>Shrank (certified)</span><b>${P.tracks.filter(k=>callOf(k)==='shrank').length}</b><span>Within noise</span><b>${P.tracks.filter(k=>callOf(k)==='within_noise').length}</b><span>New or not seen</span><b>${P.tracks.filter(k=>['new','gone'].includes(callOf(k))).length}</b></div>
+    <p class="d">Grey ghosts show where nodules were on the previous scan. Drag to turn, scroll to zoom.</p>`;return}
+  const c=callOf(k),s=k.steps.find(s=>s.to===P.scans[T].date)||k.steps.at(-1);const n=P.scans[T].nodules[k.seen[T]]??P.scans[+Object.keys(k.seen).at(-1)].nodules[Object.values(k.seen).at(-1)];
+  let body='';
+  if(s){const r22=s.rads2022_growth,r26=s.rads2026_growth,cert=s.call==='grew';
+    const clash=(r22||r26)!==cert?`<p style="border-left:3px solid var(--detour);padding-left:10px">${cert?`Lung-RADS diameter rules would <b>not</b> call this growth (mean diameter ${s.dd>0?'+':''}${s.dd} mm), but the volume change is beyond the noise for a nodule this size.`:`Lung-RADS ${r22&&!r26?'2022 (but not 2026)':''} would call this growth (mean diameter +${s.dd} mm), yet the volume change is within the noise measured on same-day repeats of nodules this size.`}</p>`:'';
+    body=`<div class="call" style="color:${CSS[s.call]}">${WORD[s.call]}${s.call!=='within_noise'?' — certified':''}</div>
+    <p class="d">${s.call==='within_noise'?`The change is smaller than the ±${s.q_pct}% that same-day repeat scans show for nodules this size, so it cannot be told apart from measurement noise.`:`The ${fmtPct(s.change_pct)} volume change exceeds the ±${s.q_pct}% measurement noise for nodules this size.`}</p>
+    ${spark(k)}
+    <div class="kv"><span>Volume</span><b>${Math.round(s.v1)} → ${Math.round(s.v2)} mm³ (${fmtPct(s.change_pct)})</b><span>Noise, this size</span><b>±${s.q_pct}% <span class="d">(${s.bin_n} calibration nodules)</span></b>
+    <span>True change</span><b>${s.true_change_pct?`${fmtPct(s.true_change_pct[0])} to ${fmtPct(s.true_change_pct[1])}`:'—'} <span class="d">approx.</span></b>
+    <span>Mean diameter</span><b>${s.d1} → ${s.d2} mm (${s.dd>0?'+':''}${s.dd})</b><span>Lung-RADS 2022</span><b>${r22?'growth':'no growth'}</b><span>Lung-RADS 2026</span><b>${r26?'growth':'no growth'}</b>
+    <span>Interval</span><b>${esc(s.from)} → ${esc(s.to)}</b></div>${clash}
+    ${s.protocol_match?'':'<p style="color:var(--detour)">The two scans differ in slice spacing from the calibration scans, so the noise estimate may not apply.</p>'}
+    <p class="d">"True change" assumes the noise is the same when a nodule does change; the guarantee itself covers only false alarms on unchanged nodules.</p>`}
+  else body=`<div class="call" style="color:${CSS[c]}">${WORD[c]}</div><p class="d">${c==='new'?'Not matched to any nodule on the previous scan. On same-day repeats, a spurious "new" nodule this size appeared in '+spur(n.vol_mm3)+'.':'Seen on another scan but not matched on this one: it may have resolved, merged, or been missed by the model.'}</p>`;
+  el.innerHTML=`<h2>Nodule ${k.id+1}</h2><p class="d">${Math.round(n.vol_mm3)} mm³ · mean diameter ${n.d_mean} mm${n.hu!==undefined?` · ${n.hu} HU`:''}</p>${body}<div class="r"><button id="unsel">Show all nodules</button></div>`;
+  document.getElementById('unsel').onclick=()=>select(null)}
+function spur(v){const s=D.spurious_new.filter(x=>x.min_mm3<=v).at(-1)||D.spurious_new[0];return`${s.patients_with_spurious} of ${s.of} patients`}
+function list(){document.getElementById('nods').innerHTML=P.tracks.map(k=>{const c=callOf(k);const j=k.seen[T];const n=j!==undefined?P.scans[T].nodules[j]:null;
+  return`<li><button data-k="${k.id}" aria-pressed="${sel===k.id}"><span class="dot" style="background:${CSS[c]}"></span><span>Nodule ${k.id+1} <span class="d">${n?n.d_mean+' mm':'not on this scan'}</span></span><span class="d">${WORD[c]}</span></button></li>`}).join('');
+  document.querySelectorAll('#nods button').forEach(b=>b.onclick=()=>select(+b.dataset.k))}
+function dates(){document.getElementById('dates').innerHTML=P.scans.map((s,i)=>`${i?'<span class="arrow">→</span>':''}<button data-t="${i}" aria-pressed="${i===T}">${esc(s.date)}</button>`).join('');
+  document.querySelectorAll('#dates button').forEach(b=>b.onclick=()=>{T=+b.dataset.t;refresh()});
+  document.getElementById('tlnote').textContent=T===0?'First scan: nodules are measured here; calls appear from the second scan on.':`Calls compare ${P.scans[T-1].date} with ${P.scans[T].date}. Grey ghosts are the earlier scan, aligned to this one.`}
+function select(id){sel=id;if(id!==null){const k=P.tracks.find(k=>k.id===id);const t=k.seen[T]!==undefined?T:+Object.keys(k.seen).at(-1);const n=P.scans[t].nodules[k.seen[t]],s=P.scans[t].shift;
+  cam.C=[n.centroid[0]+s[0],n.centroid[1]+s[1],n.centroid[2]+s[2]];cam.dist=Math.max(140,Math.min(cam.dist,260))}else{cam.C=lungC;cam.dist=520}refresh()}
+function refresh(){card();list();dates();dirty=true}
+let lungC=[0,0,0];
+async function openPatient(i){P=D.timelines[i];T=P.scans.length-1;sel=null;meshes=[];lung=null;
+  document.querySelectorAll('#pats button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  for(const[t,s]of P.scans.entries())for(const[j,m]of s.meshes.entries())meshes.push({t,j,g:upload(await unb64(m.v,Float32Array),await unb64(m.f,Uint32Array),s.shift)});
+  const L=P.scans[T].lung||P.scans[0].lung;if(L){const v=await unb64(L.v,Float32Array);lung=upload(v,await unb64(L.f,Uint32Array),P.scans[T].lung?P.scans[T].shift:null);
+    let c=[0,0,0];for(let i=0;i<v.length;i+=3){c[0]+=v[i];c[1]+=v[i+1];c[2]+=v[i+2]}lungC=c.map(x=>x/(v.length/3)).map((x,k)=>x+(P.scans[T].lung?P.scans[T].shift[k]:0))}
+  cam.C=lungC;cam.yaw=0;cam.pitch=.08;cam.dist=520;refresh()}
+async function main(){initGL();loop();
+  try{D=await (await fetch('tracker.json')).json()}catch(e){document.getElementById('empty').style.display='grid';document.getElementById('emptymsg').textContent='The calibration data is not loaded yet. It is built from the GPU run on the RIDER repeat scans.';document.querySelectorAll('.pan').forEach(p=>p.style.display='none');return}
+  if(D.synthetic){const w=document.getElementById('warn');w.style.display='block';w.textContent='SYNTHETIC TEST DATA — not real patients'}
+  document.getElementById('cal').innerHTML=calCard();
+  document.getElementById('pats').innerHTML=D.timelines.map((t,i)=>`<button data-i="${i}">${esc(t.patient.replace('RIDER-',''))}</button>`).join('');
+  document.querySelectorAll('#pats button').forEach(b=>b.onclick=()=>openPatient(+b.dataset.i));
+  addEventListener('keydown',e=>{if(e.key==='Escape')select(null);if(e.key==='ArrowRight'&&T<P.scans.length-1){T++;refresh()}if(e.key==='ArrowLeft'&&T>0){T--;refresh()}});
+  if(D.timelines.length)openPatient(0);else{document.getElementById('card').innerHTML='<h2>No follow-ups</h2><p class="d">Calibration is ready, but no patient has scans on two different dates.</p>'}
+  self.fu={D:()=>D,P:()=>P,select,setT:t=>{T=t;refresh()},calls:()=>P.tracks.map(callOf)}}
+main();
+</script></body></html>
